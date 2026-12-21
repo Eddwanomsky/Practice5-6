@@ -1,4 +1,4 @@
-# REST API Backend (Express, TypeScript, TypeORM, PostgreSQL)
+# REST API Backend
 
 Проєкт реалізує REST API бекенд із багатошаровою архітектурою, валідацією вхідних даних через middleware, сервісним шаром на TypeORM та контрольованими відповідями через DTO.
 
