@@ -1,30 +1,29 @@
 # REST API Backend (Express, TypeScript, TypeORM, PostgreSQL)
 
-Проєкт реалізує повноцінний REST API бекенд із дотриманням сучасних архітектурних принципів, впровадженням сервісного шару, валідацією вхідних даних через middleware та контрольованими відповідями за допомогою DTO.
+Проєкт реалізує REST API бекенд із багатошаровою архітектурою, валідацією вхідних даних через middleware, сервісним шаром на TypeORM та контрольованими відповідями через DTO.
 
----
-
-##Архітектура проекту та ролі шарів
-
-Проєкт побудований за багатошаровою (Layered) архітектурою, де кожен шар виконує строго визначену задачу:
+## Архітектура проєкту та ролі шарів
 
 1. **Middleware (Валідація):**
-   * Перевіряє вхідні дані (`req.body`) до того, як вони потраплять у контролер. Використовує бібліотеку `validator` для перевірки полів та генерує контрольовані помилки через клас `AppError` (статус 400 Bad Request).
+   - Перевіряє вхідні дані (`req.body`) перед контролером (`src/modules/cars/validators/validatorCreateCar.ts`, `validatorUpdateCar.ts`, `src/modules/brands/validators/validatorCreateBrand.ts`).
 2. **Controller (Оркестрація):**
-   * Приймає HTTP-запити, викликає методи сервісного шару, керує HTTP-статусами відповіді та трансформує отримані дані в Response DTO.
+   - Приймає HTTP-запити, викликає методи сервісу, керує статусами відповіді та загортає результат у Response DTO (`src/modules/cars/car.controller.ts`, `src/modules/brands/brand.controller.ts`).
 3. **Service (Бізнес-логіка):**
-   * Містить всю основну бізнес-логіку програми. Інкапсулює взаємодію з репозиторіями TypeORM, обробку зв'язків та перевірки наявності сутностей у базі даних.
+   - Працює з репозиторіями TypeORM (`getRepository(Car)`, `getRepository(Brand)`), перевіряє наявність зв'язаних сутностей та виконує CRUD-операції (`src/modules/cars/car.service.ts`, `src/modules/brands/brand.service.ts`).
 4. **Repository / Entity (Доступ до даних):**
-   * Описують структуру таблиць бази даних (`Brand`, `Car`) та забезпечують пряму роботу з PostgreSQL через TypeORM.
+   - Описують сутності `Brand` і `Car` у `src/orm/entities/brands/Brand.ts` та `src/orm/entities/cars/Car.ts`, а підключення до БД налаштоване через `src/orm/dbCreateConnection.ts` та `src/orm/config/ormconfig.ts`.
 
----
+## Запуск
 
-##Приклади реалізації ключових компонентів
+1. `npm install`
+2. `npm run migration:run`
+3. `npm run dev`
 
-### 1. Middleware-функція для валідації
-Приклад асинхронного валідатора для створення автомобіля:
+## Приклади реалізації ключових компонентів
 
-```typescript
+### 1. Middleware-валідація створення автомобіля (src/modules/cars/validators/validatorCreateCar.ts)
+
+```
 import { Request, Response, NextFunction } from 'express';
 import validator from 'validator';
 import { AppError } from '../../../errors/AppError';
@@ -50,38 +49,96 @@ export async function validatorCreateCar(req: Request, _res: Response, next: Nex
 
   return next();
 }
-
-Приклад роботи CarService
-
-import { AppDataSource } from '../../database/data-source';
-import { Car } from '../../orm/entities/Car';
-import { Brand } from '../../orm/entities/Brand';
+```
+### 2. Сервісний шар (src/modules/cars/car.service.ts)
+```
+import { getRepository } from 'typeorm';
+import { Car, CarStatus } from '../../orm/entities/cars/Car';
+import { Brand } from '../../orm/entities/brands/Brand';
+import { CreateCarDto, UpdateCarDto } from './dto/create-car.dto';
 
 export class CarService {
-  private carRepository = AppDataSource.getRepository(Car);
-  private brandRepository = AppDataSource.getRepository(Brand);
+  private get carRepository() {
+    return getRepository(Car);
+  }
 
-  async create(carData: any): Promise<Car> {
-    const brand = await this.brandRepository.findOne({ where: { id: carData.brandId } });
+  private get brandRepository() {
+    return getRepository(Brand);
+  }
+
+  async create(createCarDto: CreateCarDto): Promise<Car> {
+    const brand = await this.brandRepository.findOne(createCarDto.brandId);
     if (!brand) {
-      throw new Error(`Brand with ID ${carData.brandId} not found`);
+      throw new Error(`Brand with ID ${createCarDto.brandId} not found`);
     }
 
+    const { brandId, status, ...restDto } = createCarDto;
+
     const car = this.carRepository.create({
-      ...carData,
+      ...restDto,
+      status: status as CarStatus | undefined,
       brand,
     });
+
     return await this.carRepository.save(car);
   }
 
   async findAll(): Promise<Car[]> {
     return await this.carRepository.find({ relations: ['brand'] });
   }
+
+  async findOne(id: number): Promise<Car undefined |> {
+    return await this.carRepository.findOne(id, { relations: ['brand'] });
+  }
+
+  async delete(id: number): Promise<boolean> {
+    const result = await this.carRepository.delete(id);
+    return (result.affected ?? 0) > 0;
+  }
+
+  async update(id: number, updateData: UpdateCarDto): Promise<Car undefined |> {
+    const existing = await this.findOne(id);
+    if (!existing) {
+      return undefined;
+    }
+
+    if (updateData.brandId !== undefined) {
+      const brand = await this.brandRepository.findOne(updateData.brandId);
+      if (!brand) {
+        throw new Error(`Brand with ID ${updateData.brandId} not found`);
+      }
+      existing.brand = brand;
+    }
+
+    const { brandId, status, ...restUpdate } = updateData;
+
+    Object.assign(existing, restUpdate);
+    if (status !== undefined) {
+      existing.status = status as CarStatus;
+    }
+
+    return await this.carRepository.save(existing);
+  }
+}
+```
+### 3. Сервісний шар (src/modules/cars/car.service.ts)
+```
+export type CarStatus = 'available' | 'reserved' | 'sold';
+
+export interface CreateCarDto {
+  model: string;
+  year: number;
+  price: number;
+  vin: string;
+  status?: CarStatus;
+  brandId: number;
 }
 
-Клас для фільтрації та безпечного формування відповіді клієнту
+export type UpdateCarDto = Partial<CreateCarDto>;
+```
 
-import { Car } from '../../../orm/entities/Car';
+```
+import { Car } from '../../orm/entities/cars/Car';
 
 export class CarResponseDTO {
   id: number;
@@ -102,13 +159,11 @@ export class CarResponseDTO {
     }
   }
 }
+```
+---
+## Перевірка у Postman
+Помилка валідації (400 Bad Request): запит на створення з некоректними даними перехоплюється middleware-валідатором.
+![Помилка валідації](./screenshots/postman-validation-400.png)
 
-Помилка валідації (400 Bad Request)
-Запит на створення сутності з порожніми чи некоректними даними перехоплюється middleware-валідатором і повертає помилку
-<img width="755" height="591" alt="image" src="https://github.com/user-attachments/assets/a3c0bcb6-be14-4401-a98f-6d8916e7c9bd" />
-
-Успішний запит повертає відфільтровану структуровану відповідь через DTO
-<img width="545" height="690" alt="image" src="https://github.com/user-attachments/assets/67ac1a26-afbd-49d4-9cf1-348f5cb170f4" />
-
-
-
+Успішний запит: відповідь від контролера, загорнута у CarResponseDTO.
+![Успішний запит](./screenshots/postman-cars-post.png)
