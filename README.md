@@ -219,9 +219,10 @@ export class CarResponseDTO {
 Отримання всіх брендів
 ![Успішний запит](./screenshots/get-brands.png)
 
-
-
 Отримання всіх авто
 ![Успішний запит](./screenshots/get-cars.png)
+
+Отримання всіх авто
+![Успішний запит](./screenshots/get-all-cars.png)
 
 
