@@ -1,6 +1,9 @@
 import { Request, Response } from 'express';
 import { BrandService } from './brand.service';
 import { BrandResponseDTO } from './dto/BrandResponseDTO';
+import { getRepository } from 'typeorm';
+import { Car } from '../../orm/entities/cars/Car';
+import { CarResponseDTO } from '../cars/dto/CarResponseDTO';
 
 export class BrandController {
   async create(req: Request, res: Response): Promise<Response> {
@@ -31,6 +34,28 @@ export class BrandController {
         return res.status(404).json({ message: 'Brand not found' });
       }
       return res.json(new BrandResponseDTO(brand)); // Оборачиваем в DTO
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  }
+
+  async findCars(req: Request, res: Response): Promise<Response> {
+    try {
+      const brandId = Number(req.params.id);
+      const brandService = new BrandService();
+      const brand = await brandService.findOne(brandId);
+      if (!brand) {
+        return res.status(404).json({ message: 'Brand not found' });
+      }
+
+      const carRepository = getRepository(Car);
+      const cars = await carRepository
+        .createQueryBuilder('car')
+        .leftJoinAndSelect('car.brand', 'brand')
+        .where('brand.id = :brandId', { brandId })
+        .getMany();
+
+      return res.json(cars.map((car) => new CarResponseDTO(car)));
     } catch (error: any) {
       return res.status(500).json({ message: error.message });
     }

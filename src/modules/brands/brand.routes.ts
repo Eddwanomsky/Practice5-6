@@ -12,5 +12,6 @@ router.get('/:id', brandController.findOne);
 router.delete('/:id', brandController.delete);
 router.put('/:id', validatorUpdateBrand, brandController.update);
 router.patch('/:id', validatorUpdateBrand, brandController.update);
+router.get('/:id/cars', brandController.findCars);
 
 export default router;
