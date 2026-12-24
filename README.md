@@ -214,7 +214,7 @@ export class CarService {
 Отримання всіх авто
 ![Успішний запит](./screenshots/get-cars.png)
 
-Отримання всіх авто
+Отримання всіх авто бренду
 ![Успішний запит](./screenshots/get-all-cars.png)
 
 
