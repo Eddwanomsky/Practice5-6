@@ -19,6 +19,54 @@
 2. `npm run migration:run`
 3. `npm run dev`
 
+---
+### Опис сутностей і зв'язку
+
+Cутності:
+
+1. **Brand (таблиця brands)** — довідник брендів автомобілів:
+   - `id` -  первинний ключ (`PrimaryGeneratedColumn`).
+   - `name` - назва бренду (`varchar`, до 50 символів, обов'язкове поле).
+   - `country` - країна походження бренду (`varchar`, до 50 символів, обов'язкове поле).
+   - `cars` - зворотний зв'язок `OneToMany` до сутності `Car`.
+
+2. **Car (таблиця cars)** — автомобілі:
+   - `id` - первинний ключ (`PrimaryGeneratedColumn`).
+   - `model` - модель авто (`varchar(50)`, обов'язкове поле).
+   - `year` - рік випуску (`int`, діапазон `1900–2100`).
+   - `price` - ціна (`decimal(12, 2)`, невід'ємне число).
+   - `vin` - унікальний VIN-код (`varchar(17)`, `unique: true`).
+   - `status` - статус (`enum`: `available`, `reserved`, `sold`; за замовчуванням `available`).
+   - `brand` - зв'язок `ManyToOne` до сутності `Brand` (`@JoinColumn({ name: 'brand_id' })`, `onDelete: 'CASCADE'`).
+   - `createdAt`, `updatedAt` - мітки часу.
+
+**Тип зв'язку:** **One-to-Many (1:N)** - один бренд (Brand) може мати багато автомобілів (Car), а кожен автомобіль належить одному бренду. У таблиці cars зберігається зовнішній ключ brand_id, який посилається на brands.id. При видаленні бренду пов'язані автомобілі видаляються каскадно (ON DELETE CASCADE).
+
+---
+
+### Перелік ендпоінтів
+
+#### Brands (`/api/brands`)
+| Метод | Шлях | Опис | Валідація |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/brands` | Отримати список усіх брендів | Повертає масив брендів |
+| `GET` | `/api/brands/:id` | Отримати бренд за ID | Повертає бренд |
+| `POST` | `/api/brands` | Створити новий бренд | validatorCreateBrand (name, country обов'язкові, до 50 символів) |
+| `PUT` | `/api/brands/:id` | Оновити бренд за ID | validatorUpdateBrand (перевірка переданих полів) |
+| `DELETE` | `/api/brands/:id` | Видалити бренд за ID | Каскадно видаляє пов'язані авто |
+
+#### Cars (`/api/cars`)
+| Метод | Шлях | Опис | Валідація / Примітки |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/cars` | Отримати список усіх автомобілів | Завантажує зв'язок relations: [brand] |
+| `GET` | `/api/cars/:id` | Отримати автомобіль за ID | Повертає авто разом із об'єктом brand |
+| `POST` | `/api/cars` | Створити новий автомобіль |validatorCreateCar (model,year,price,vin,status,brandId) |
+| `PUT` | `/api/cars/:id` | Оновити автомобіль за ID | validatorUpdateCar |
+| `DELETE` | `/api/cars/:id` | Видалити автомобіль за ID | Повертає статус видалення |
+
+> При помилках валідації API повертає статус 400 Bad Request з JSON-відповіддю виду,де саме є помилка у користувача { "message": "Validation failed", "errors": [] }
+
+---
 ## Приклади реалізації ключових компонентів
 
 ### 1. Middleware-валідація створення автомобіля (src/modules/cars/validators/validatorCreateCar.ts)
@@ -167,3 +215,13 @@ export class CarResponseDTO {
 
 Успішний запит: відповідь від контролера, загорнута у CarResponseDTO.
 ![Успішний запит](./screenshots/postman-cars-post.png)
+
+Отримання всіх брендів
+![Успішний запит](./screenshots/get-brands.png)
+
+
+
+Отримання всіх авто
+![Успішний запит](./screenshots/get-cars.png)
+
+
