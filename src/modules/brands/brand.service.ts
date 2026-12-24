@@ -14,17 +14,21 @@ export class BrandService {
     return await this.brandRepository.find();
   }
 
-  async findOne(id: number): Promise<Brand | undefined> {
-    return await this.brandRepository.findOne(id, { relations: ['cars'] });
-  }
+  async findOne(id: number, includeCars = false): Promise<Brand | undefined> {
+  return await this.brandRepository.findOne(
+    id,
+    includeCars ? { relations: ['cars'] } : undefined,
+  );
+}
+
+async update(id: number, updateData: Partial<CreateBrandDto>): Promise<Brand | undefined> {
+  await this.brandRepository.update(id, updateData);
+  return await this.findOne(id, false);
+}
 
   async delete(id: number): Promise<boolean> {
     const result = await this.brandRepository.delete(id);
     return (result.affected ?? 0) > 0;
   }
 
-  async update(id: number, updateData: Partial<CreateBrandDto>): Promise<Brand | undefined> {
-    await this.brandRepository.update(id, updateData);
-    return await this.findOne(id);
-  }
 }

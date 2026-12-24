@@ -39,11 +39,8 @@ export class Car {
   })
   status: CarStatus;
 
-  @Column()
-  brandId: number;
-
   @ManyToOne(() => Brand, (brand) => brand.cars, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'brandId' })
+  @JoinColumn({ name: 'brand_id' })
   brand: Brand;
 
   @CreateDateColumn()

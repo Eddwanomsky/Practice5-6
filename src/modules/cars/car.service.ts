@@ -2,6 +2,7 @@ import { getRepository } from 'typeorm';
 import { Car, CarStatus } from '../../orm/entities/cars/Car';
 import { Brand } from '../../orm/entities/brands/Brand';
 import { CreateCarDto, UpdateCarDto } from './dto/create-car.dto';
+import { AppError } from '../../errors/AppError';
 
 export class CarService {
   private get carRepository() {
@@ -12,21 +13,30 @@ export class CarService {
     return getRepository(Brand);
   }
 
+  private createNotFoundError(brandId: number): AppError {
+    const err = new AppError(`Brand with ID ${brandId} not found`) as AppError & {
+      statusCode?: number;
+    };
+    err.statusCode = 404;
+    return err;
+  }
+
   async create(createCarDto: CreateCarDto): Promise<Car> {
     const brand = await this.brandRepository.findOne(createCarDto.brandId);
     if (!brand) {
-      throw new Error(`Brand with ID ${createCarDto.brandId} not found`);
+      throw this.createNotFoundError(createCarDto.brandId);
     }
 
-    const { brandId, status, ...restDto } = createCarDto;
+    const { brandId: _brandId, status, ...restDto } = createCarDto;
 
     const car = this.carRepository.create({
       ...restDto,
-      status: status as CarStatus | undefined,
+      status: (status as CarStatus | undefined) ?? CarStatus.AVAILABLE,
       brand,
     });
 
-    return await this.carRepository.save(car);
+    const saved = await this.carRepository.save(car);
+    return (await this.findOne(saved.id)) ?? saved;
   }
 
   async findAll(): Promise<Car[]> {
@@ -48,21 +58,22 @@ export class CarService {
       return undefined;
     }
 
-    if (updateData.brandId !== undefined) {
-      const brand = await this.brandRepository.findOne(updateData.brandId);
+    const { brandId, status, ...restUpdate } = updateData;
+
+    if (brandId !== undefined) {
+      const brand = await this.brandRepository.findOne(brandId);
       if (!brand) {
-        throw new Error(`Brand with ID ${updateData.brandId} not found`);
+        throw this.createNotFoundError(brandId);
       }
       existing.brand = brand;
     }
-
-    const { brandId, status, ...restUpdate } = updateData;
 
     Object.assign(existing, restUpdate);
     if (status !== undefined) {
       existing.status = status as CarStatus;
     }
 
-    return await this.carRepository.save(existing);
+    const saved = await this.carRepository.save(existing);
+    return (await this.findOne(saved.id)) ?? saved;
   }
 }
